@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Air Monitor</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root { --bg: #1e1e2e; --card: #313244; --text: #cdd6f4; --accent: #89b4fa; --danger: #f38ba8; --success: #a6e3a1; }
+        body { background: var(--bg); color: var(--text); font-family: sans-serif; margin: 0; padding: 20px; text-align: center;}
+        .dashboard { max-width: 1000px; margin: 0 auto; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 20px; }
+        .card { background: var(--card); padding: 20px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.05); }
+        .val { font-size: 3rem; font-weight: bold; display: block; margin: 10px 0; }
+        .chart-box { background: var(--card); padding: 20px; border-radius: 12px; height: 350px; }
+    </style>
+</head>
+<body>
+    <div class="dashboard">
+        <h1>Air Monitor Station</h1>
+        <div class="grid">
+            <div class="card">
+                <i class="fa-solid fa-temperature-half" style="color:#89b4fa"></i> Temp
+                <span id="temp" class="val">--</span> °C
+            </div>
+            <div class="card">
+                <i class="fa-solid fa-droplet" style="color:#a6e3a1"></i> Humidity
+                <span id="hum" class="val">--</span> %
+            </div>
+            <div class="card" id="gas-card">
+                <i class="fa-solid fa-wind" style="color:#f9e2af"></i> Quality
+                <span id="gas" class="val">--</span> PPM
+            </div>
+        </div>
+        <div class="chart-box"><canvas id="airChart"></canvas></div>
+    </div>
+
+<script>
+    const socket = io();
+    const ctx = document.getElementById('airChart').getContext('2d');
+    Chart.defaults.color = '#cdd6f4';
+    
+    const chart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: [], datasets: [
+            { label: 'Temp', borderColor: '#89b4fa', data: [], tension: 0.4 },
+            { label: 'Gas', borderColor: '#a6e3a1', data: [], yAxisID: 'y1', tension: 0.4 }
+        ]},
+        options: { responsive: true, maintainAspectRatio: false, scales: { y1: { position: 'right' } } }
+    });
+
+    // Load History
+    fetch('/api/history').then(r=>r.json()).then(d => {
+        d.forEach(x => updateChart(new Date(x.timestamp).toLocaleTimeString(), x.temp, x.gas));
+    });
+
+    socket.on('sensor-update', d => {
+        document.getElementById('temp').innerText = d.temp;
+        document.getElementById('hum').innerText = d.hum;
+        document.getElementById('gas').innerText = d.gas;
+        
+        const gasCard = document.getElementById('gas-card');
+        if(d.gas > 2000) gasCard.style.border = "2px solid #f38ba8";
+        else gasCard.style.border = "1px solid rgba(255,255,255,0.05)";
+
+        updateChart(new Date().toLocaleTimeString(), d.temp, d.gas);
+    });
+
+    function updateChart(label, t, g) {
+        if(chart.data.labels.length > 50) {
+            chart.data.labels.shift(); chart.data.datasets[0].data.shift(); chart.data.datasets[1].data.shift();
+        }
+        chart.data.labels.push(label);
+        chart.data.datasets[0].data.push(t);
+        chart.data.datasets[1].data.push(g);
+        chart.update();
+    }
+</script>
+</body>
+</html>
